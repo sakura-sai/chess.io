@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chess IO</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+
+        body {
+            background: radial-gradient(circle at center, #1b0b2e 0%, #09050f 100%);
+            color: #ffffff;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        /* Subtle Chessboard Grid Background */
+        .bg-pattern {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(45deg, rgba(138, 43, 226, 0.05) 25%, transparent 25%), 
+                linear-gradient(-45deg, rgba(138, 43, 226, 0.05) 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, rgba(138, 43, 226, 0.05) 75%), 
+                linear-gradient(-45deg, transparent 75%, rgba(138, 43, 226, 0.05) 75%);
+            background-size: 60px 60px;
+            background-position: 0 0, 0 30px, 30px -30px, -30px 0px;
+            z-index: 0;
+        }
+
+        .container {
+            position: relative;
+            z-index: 1;
+            text-align: center;
+            width: 90%;
+            max-width: 400px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Glowing Chess Icon */
+        .logo-icon {
+            font-size: 5rem;
+            color: #c084fc;
+            text-shadow: 0 0 25px rgba(168, 85, 247, 0.8);
+            margin-bottom: 10px;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        /* Game Title */
+        h1 {
+            font-size: 3.2rem;
+            font-weight: 800;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, #ffffff, #d8b4fe, #9333ea);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: #a1a1aa;
+            font-size: 0.95rem;
+            letter-spacing: 2px;
+            margin-bottom: 45px;
+            text-transform: uppercase;
+        }
+
+        /* Loading Bar Section */
+        .loader-wrapper {
+            width: 100%;
+            margin-bottom: 30px;
+            transition: opacity 0.4s ease;
+        }
+
+        .loading-text {
+            font-size: 0.85rem;
+            color: #d8b4fe;
+            margin-bottom: 8px;
+            letter-spacing: 1px;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background-color: #1f1235;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #4c1d95;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #7e22ce, #c084fc);
+            box-shadow: 0 0 12px #a855f7;
+            border-radius: 10px;
+            transition: width 0.2s ease;
+        }
+
+        /* Start Button (Hidden until loading completes) */
+        .start-btn {
+            display: none;
+            width: 100%;
+            padding: 16px 0;
+            font-size: 1.2rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: #ffffff;
+            background: linear-gradient(135deg, #7e22ce 0%, #581c87 100%);
+            border: 2px solid #c084fc;
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(168, 85, 247, 0.5);
+            transition: transform 0.2s, box-shadow 0.2s;
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .start-btn:hover {
+            transform: scale(1.03);
+            box-shadow: 0 0 30px rgba(192, 132, 252, 0.8);
+        }
+
+        .start-btn:active {
+            transform: scale(0.97);
+        }
+
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.8); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .footer {
+            position: absolute;
+            bottom: 20px;
+            font-size: 0.75rem;
+            color: #52525b;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="bg-pattern"></div>
+
+    <div class="container">
+        <div class="logo-icon">♞</div>
+        <h1>Chess IO</h1>
+        <p class="subtitle">Offline Edition</p>
+
+        <!-- Loading Bar -->
+        <div class="loader-wrapper" id="loaderWrapper">
+            <div class="loading-text" id="loadingText">LOADING ASSETS... 0%</div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+        </div>
+
+        <!-- Start Button -->
+        <button class="start-btn" id="startBtn" onclick="startGame()">START GAME</button>
+    </div>
+
+    <div class="footer"> VERSION 1.0</div>
+
+    <script>
+        let progress = 0;
+        const progressFill = document.getElementById('progressFill');
+        const loadingText = document.getElementById('loadingText');
+        const loaderWrapper = document.getElementById('loaderWrapper');
+        const startBtn = document.getElementById('startBtn');
+
+        // Simulate fast offline loading bar
+        const loadingInterval = setInterval(() => {
+            progress += Math.floor(Math.random() * 15) + 10;
+            if (progress >= 100) {
+                progress = 100;
+                clearInterval(loadingInterval);
+                
+                progressFill.style.width = '100%';
+                loadingText.innerText = 'READY!';
+
+                // Smoothly swap loading bar for Start button
+                setTimeout(() => {
+                    loaderWrapper.style.display = 'none';
+                    startBtn.style.display = 'block';
+                }, 400);
+            } else {
+                progressFill.style.width = progress + '%';
+                loadingText.innerText = `LOADING ASSETS... ${progress}%`;
+            }
+        }, 180);
+
+        // Redirect to the main chess game page
+        function startGame() {
+            window.location.href = 'game.html';
+        }
+    </script>
+
+</body>
+</html>

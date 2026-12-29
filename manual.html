@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chess IO - Manual Editor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; user-select: none; }
+        body { background: linear-gradient(180deg, #ede9fe 0%, #ddd6fe 50%, #c4b5fd 100%); color: #1e1b4b; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 12px; }
+        .nav-bar { width: 100%; max-width: 440px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .back-btn { background: #ffffff; border: 2px solid #8b5cf6; color: #5b21b6; padding: 7px 14px; border-radius: 10px; font-weight: 800; cursor: pointer; font-size: 0.9rem; box-shadow: 0 2px 6px rgba(109, 40, 217, 0.15); }
+        .nav-right { display: flex; gap: 8px; align-items: center; }
+        .sound-btn { background: #ffffff; border: 2px solid #8b5cf6; color: #5b21b6; padding: 6px 10px; border-radius: 10px; cursor: pointer; font-size: 1rem; font-weight: 800; }
+        .mode-pill { background: #7c3aed; color: #ffffff; padding: 7px 14px; border-radius: 20px; font-size: 0.85rem; font-weight: 800; box-shadow: 0 3px 10px rgba(124, 58, 237, 0.3); }
+
+        /* Status Instruction Bar */
+        .info-banner { width: 100%; max-width: 440px; background: #ffffff; border: 2px solid #8b5cf6; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; text-align: center; font-size: 0.85rem; font-weight: 800; color: #4c1d95; }
+
+        /* Light Purple Board */
+        .board { width: 100%; max-width: 440px; aspect-ratio: 1 / 1; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); border: 4px solid #6d28d9; border-radius: 10px; overflow: hidden; box-shadow: 0 8px 25px rgba(91, 33, 182, 0.25); }
+        .square { display: flex; justify-content: center; align-items: center; cursor: pointer; position: relative; }
+        .square.light { background-color: #e9d5ff; }
+        .square.dark { background-color: #9333ea; }
+        .square.selected { background-color: #fde047 !important; }
+        .square svg { width: 80%; height: 80%; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.35)); transition: transform 0.12s; }
+        .square:active svg { transform: scale(1.1); }
+
+        /* Piece Spawner Palette */
+        .palette-box { width: 100%; max-width: 440px; background: rgba(255, 255, 255, 0.92); border: 2px solid #c4b5fd; border-radius: 12px; padding: 8px; margin-top: 10px; }
+        .palette-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-bottom: 5px; }
+        .palette-row:last-child { margin-bottom: 0; }
+        .tool-btn { aspect-ratio: 1 / 1; border-radius: 8px; border: 1.5px solid #c4b5fd; background: #f5f3ff; display: flex; justify-content: center; align-items: center; cursor: pointer; font-size: 1.1rem; font-weight: 800; color: #4c1d95; transition: 0.15s; }
+        .tool-btn.active { background: #7c3aed; border-color: #4c1d95; color: #ffffff; box-shadow: 0 0 10px rgba(124, 58, 237, 0.45); transform: scale(1.05); }
+        .tool-btn svg { width: 82%; height: 82%; pointer-events: none; }
+
+        /* Bottom Action Buttons */
+        .controls { width: 100%; max-width: 440px; display: flex; gap: 8px; margin-top: 10px; }
+        .ctrl-btn { flex: 1; padding: 10px 6px; border-radius: 10px; border: 2px solid #7c3aed; background: #ffffff; color: #5b21b6; font-weight: 800; cursor: pointer; font-size: 0.85rem; box-shadow: 0 3px 8px rgba(109, 40, 217, 0.15); }
+        .ctrl-btn:hover { background: #f3e8ff; }
+    </style>
+</head>
+<body>
+
+    <div class="nav-bar">
+        <button class="back-btn" onclick="window.location.href='game.html'">← Menu</button>
+        <div class="nav-right">
+            <button class="sound-btn" id="soundToggle" onclick="toggleSound()">🔊</button>
+            <div class="mode-pill">SANDBOX EDITOR</div>
+        </div>
+    </div>
+
+    <div class="info-banner" id="statusBanner">Mode: Move Pieces Freely (No Rules)</div>
+
+    <!-- 8x8 Free Analysis Board -->
+    <div class="board" id="board"></div>
+
+    <!-- Piece Spawner & Eraser Tray -->
+    <div class="palette-box">
+        <div class="palette-row" id="whiteTray"></div>
+        <div class="palette-row" id="blackTray"></div>
+    </div>
+
+    <!-- Quick Board Controls -->
+    <div class="controls">
+        <button class="ctrl-btn" onclick="flipBoard()">⇅ Flip</button>
+        <button class="ctrl-btn" onclick="clearBoard()">🗑️ Clear All</button>
+        <button class="ctrl-btn" onclick="resetBoard()">↻ Start Pos</button>
+    </div>
+<script>
+let board = new Array();
+let selectedSq = null;
+let activeTool = 'MOVE'; // 'MOVE', 'ERASE', or piece code like 'wQ', 'bN'
+let flipped = false;
+
+// --- WOODEN SOUND ENGINE ---
+let soundOn = true;
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function toggleSound() {
+    soundOn = !soundOn;
+    document.getElementById('soundToggle').innerText = soundOn ? '🔊' : '🔇';
+}
+
+function playWoodSound(type) {
+    if (!soundOn) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+
+    if (type === 'select') {
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(800, now);
+        osc.frequency.exponentialRampToValueAtTime(300, now + 0.03);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.03);
+    } else {
+        const bufferSize = audioCtx.sampleRate * 0.06;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(680, now);
+        filter.Q.setValueAtTime(2.5, now);
+
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.55, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.07);
+
+        noise.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+        noise.start(now);
+    }
+}
+
+// --- PURE WHITE & PURE BLACK SVG PIECES ---
+function getPieceSVG(code) {
+    const isW = code.charAt(0) === 'w';
+    const fill = isW ? '#ffffff' : '#0a0a0a';
+    const stroke = isW ? '#111827' : '#ffffff';
+    const detail = isW ? '#374151' : '#d1d5db';
+    const t = code.charAt(1);
+
+    const shapes = {
+        P: '<path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z"/>',
+        R: '<g><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.5H14V17"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/><path d="M11 14h23" fill="none" stroke="' + detail + '"/></g>',
+        N: '<g><path d="M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18"/><path d="M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10"/><circle cx="14.5" cy="15.5" r="1.3" fill="' + detail + '"/></g>',
+        B: '<g><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/><path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" stroke="' + detail + '" fill="none"/></g>',
+        Q: '<g><circle cx="6" cy="12" r="2.2"/><circle cx="14" cy="9" r="2.2"/><circle cx="22.5" cy="8" r="2.2"/><circle cx="31" cy="9" r="2.2"/><circle cx="39" cy="12" r="2.2"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-14V25L7 14l2 12z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none" stroke="' + detail + '"/></g>',
+        K: '<g><path d="M22.5 11.63V6M20 8h5" stroke="' + stroke + '" stroke-width="2.5" fill="none"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0" fill="none" stroke="' + detail + '"/></g>'
+    };
+    return '<svg viewBox="0 0 45 45" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + shapes[t] + '</svg>';
+}
+
+window.onload = function() {
+    buildPalette();
+    resetBoard();
+};
+
+function buildPalette() {
+    const wRow = document.getElementById('whiteTray');
+    const bRow = document.getElementById('blackTray');
+    wRow.innerHTML = '';
+    bRow.innerHTML = '';
+
+    // Move Tool Button
+    const moveBtn = document.createElement('div');
+    moveBtn.className = 'tool-btn' + (activeTool === 'MOVE' ? ' active' : '');
+    moveBtn.innerHTML = '✋';
+    moveBtn.title = 'Move Pieces';
+    moveBtn.onclick = function() { selectTool('MOVE', 'Mode: Move Pieces Freely (No Rules)'); };
+    wRow.appendChild(moveBtn);
+
+    // White Pieces
+    new Array('wK','wQ','wR','wB','wN','wP').forEach(function(code) {
+        const btn = document.createElement('div');
+        btn.className = 'tool-btn' + (activeTool === code ? ' active' : '');
+        btn.innerHTML = getPieceSVG(code);
+        btn.onclick = function() { selectTool(code, 'Tap any square to place White piece'); };
+        wRow.appendChild(btn);
+    });
+
+    // Erase Tool Button
+    const eraseBtn = document.createElement('div');
+    eraseBtn.className = 'tool-btn' + (activeTool === 'ERASE' ? ' active' : '');
+    eraseBtn.innerHTML = '✖';
+    eraseBtn.title = 'Remove Piece';
+    eraseBtn.onclick = function() { selectTool('ERASE', 'Tap any piece on board to delete it'); };
+    bRow.appendChild(eraseBtn);
+
+    // Black Pieces
+    new Array('bK','bQ','bR','bB','bN','bP').forEach(function(code) {
+        const btn = document.createElement('div');
+        btn.className = 'tool-btn' + (activeTool === code ? ' active' : '');
+        btn.innerHTML = getPieceSVG(code);
+        btn.onclick = function() { selectTool(code, 'Tap any square to place Black piece'); };
+        bRow.appendChild(btn);
+    });
+}
+
+function selectTool(tool, label) {
+    playWoodSound('select');
+    activeTool = tool;
+    selectedSq = null;
+    document.getElementById('statusBanner').innerText = label;
+    buildPalette();
+    renderBoard();
+}
+
+function resetBoard() {
+    playWoodSound('move');
+    board = new Array(
+        new Array('bR','bN','bB','bQ','bK','bB','bN','bR'),
+        new Array('bP','bP','bP','bP','bP','bP','bP','bP'),
+        new Array(null,null,null,null,null,null,null,null),
+        new Array(null,null,null,null,null,null,null,null),
+        new Array(null,null,null,null,null,null,null,null),
+        new Array(null,null,null,null,null,null,null,null),
+        new Array('wP','wP','wP','wP','wP','wP','wP','wP'),
+        new Array('wR','wN','wB','wQ','wK','wB','wN','wR')
+    );
+    selectedSq = null;
+    renderBoard();
+}
+
+function clearBoard() {
+    playWoodSound('select');
+    board = new Array();
+    for (let r = 0; r < 8; r++) {
+        board.push(new Array(null,null,null,null,null,null,null,null));
+    }
+    selectedSq = null;
+    renderBoard();
+}
+
+function flipBoard() {
+    playWoodSound('select');
+    flipped = !flipped;
+    renderBoard();
+}
+
+function renderBoard() {
+    const el = document.getElementById('board');
+    el.innerHTML = '';
+    for (let i = 0; i < 8; i++) {
+        for (let j = 0; j < 8; j++) {
+            const r = flipped ? 7 - i : i;
+            const c = flipped ? 7 - j : j;
+            const sq = document.createElement('div');
+            sq.className = 'square ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
+            if (selectedSq && selectedSq.r === r && selectedSq.c === c) sq.classList.add('selected');
+            const p = board.at(r).at(c);
+            if (p) sq.innerHTML = getPieceSVG(p);
+            sq.onclick = function() { onSquareTap(r, c); };
+            el.appendChild(sq);
+        }
+    }
+}
+
+function onSquareTap(r, c) {
+    if (activeTool === 'ERASE') {
+        if (board.at(r).at(c) !== null) {
+            board.at(r)[c] = null;
+            playWoodSound('move');
+            renderBoard();
+        }
+        return;
+    }
+
+    if (activeTool !== 'MOVE') {
+        // Place selected piece anywhere on board
+        board.at(r)[c] = activeTool;
+        playWoodSound('move');
+        renderBoard();
+        return;
+    }
+
+    // Free Move Mode (No rules, move any piece anywhere)
+    if (selectedSq) {
+        if (selectedSq.r === r && selectedSq.c === c) {
+            selectedSq = null;
+            playWoodSound('select');
+        } else {
+            board.at(r)[c] = board.at(selectedSq.r).at(selectedSq.c);
+            board.at(selectedSq.r)[selectedSq.c] = null;
+            selectedSq = null;
+            playWoodSound('move');
+        }
+        renderBoard();
+    } else if (board.at(r).at(c) !== null) {
+        selectedSq = { r: r, c: c };
+        playWoodSound('select');
+        renderBoard();
+    }
+}
+</script>
+</body>
+</html>
